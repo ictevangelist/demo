@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Classroom Countdown Timer</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --accent: #38bdf8;
+    --accent-dark: #0ea5e9;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --danger: #f87171;
+    --good: #4ade80;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body { height: 100%; }
+
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 2rem 1rem;
+    gap: 2rem;
+    transition: background 0.4s ease;
+  }
+
+  body.finished { background: #3f1d1d; }
+
+  h1 {
+    font-size: clamp(1.2rem, 3vw, 1.8rem);
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  /* Big clear numbers */
+  #display {
+    font-variant-numeric: tabular-nums;
+    font-weight: 800;
+    font-size: clamp(4rem, 26vw, 22rem);
+    line-height: 1;
+    letter-spacing: 0.02em;
+    user-select: none;
+    text-align: center;
+    transition: color 0.3s ease;
+  }
+
+  #display.warning { color: var(--danger); }
+  #display.finished { color: var(--danger); animation: flash 1s steps(1) infinite; }
+
+  @keyframes flash {
+    50% { opacity: 0.25; }
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    justify-content: center;
+  }
+
+  button {
+    font-family: inherit;
+    font-size: clamp(1.1rem, 2.5vw, 1.5rem);
+    font-weight: 600;
+    color: var(--text);
+    background: var(--panel);
+    border: 2px solid transparent;
+    border-radius: 0.75rem;
+    padding: 0.75rem 2rem;
+    cursor: pointer;
+    transition: transform 0.1s ease, background 0.2s ease, border-color 0.2s ease;
+    min-width: 8rem;
+  }
+
+  button:hover { background: #334155; }
+  button:active { transform: scale(0.96); }
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  #startPause { background: var(--accent-dark); border-color: var(--accent); }
+  #startPause:hover { background: var(--accent); }
+
+  .setup {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.25rem;
+    justify-content: center;
+    align-items: flex-end;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .field label {
+    font-size: 0.85rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .field input {
+    width: 5.5rem;
+    font-family: inherit;
+    font-size: 1.6rem;
+    font-weight: 700;
+    text-align: center;
+    color: var(--text);
+    background: var(--panel);
+    border: 2px solid #334155;
+    border-radius: 0.6rem;
+    padding: 0.4rem;
+  }
+
+  .field input:focus { outline: none; border-color: var(--accent); }
+
+  .presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    justify-content: center;
+  }
+
+  .presets button {
+    font-size: 1rem;
+    padding: 0.5rem 1.1rem;
+    min-width: auto;
+    background: transparent;
+    border: 2px solid #334155;
+  }
+
+  .presets button:hover { border-color: var(--accent); background: var(--panel); }
+
+  .hint {
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+</style>
+</head>
+<body>
+  <h1>Classroom Countdown</h1>
+
+  <div id="display">00:00</div>
+
+  <div class="controls">
+    <button id="startPause" aria-label="Start or pause the timer">Start</button>
+    <button id="reset" aria-label="Reset the timer">Reset</button>
+  </div>
+
+  <div class="presets" aria-label="Quick presets">
+    <button data-minutes="1">1 min</button>
+    <button data-minutes="2">2 min</button>
+    <button data-minutes="5">5 min</button>
+    <button data-minutes="10">10 min</button>
+    <button data-minutes="15">15 min</button>
+    <button data-minutes="20">20 min</button>
+  </div>
+
+  <div class="setup">
+    <div class="field">
+      <label for="minInput">Minutes</label>
+      <input id="minInput" type="number" min="0" max="180" value="5" inputmode="numeric" />
+    </div>
+    <div class="field">
+      <label for="secInput">Seconds</label>
+      <input id="secInput" type="number" min="0" max="59" value="0" inputmode="numeric" />
+    </div>
+    <button id="setBtn">Set</button>
+  </div>
+
+  <p class="hint">Space = start / pause &nbsp;•&nbsp; R = reset</p>
+
+<script>
+(function () {
+  "use strict";
+
+  var display    = document.getElementById("display");
+  var startPause = document.getElementById("startPause");
+  var resetBtn   = document.getElementById("reset");
+  var setBtn     = document.getElementById("setBtn");
+  var minInput   = document.getElementById("minInput");
+  var secInput   = document.getElementById("secInput");
+  var presets    = document.querySelector(".presets");
+
+  var totalMs   = 5 * 60 * 1000; // configured duration
+  var remaining = totalMs;       // ms left when paused / reset
+  var endTime   = 0;             // wall-clock target while running
+  var running   = false;
+  var tickId    = null;
+
+  function clampInt(value, min, max, fallback) {
+    var n = parseInt(value, 10);
+    if (isNaN(n)) n = fallback;
+    return Math.min(max, Math.max(min, n));
+  }
+
+  function format(ms) {
+    if (ms < 0) ms = 0;
+    var totalSeconds = Math.ceil(ms / 1000);
+    var hours   = Math.floor(totalSeconds / 3600);
+    var minutes = Math.floor((totalSeconds % 3600) / 60);
+    var seconds = totalSeconds % 60;
+    var pad = function (n) { return (n < 10 ? "0" : "") + n; };
+    if (hours > 0) {
+      return hours + ":" + pad(minutes) + ":" + pad(seconds);
+    }
+    return pad(minutes) + ":" + pad(seconds);
+  }
+
+  function render() {
+    display.textContent = format(remaining);
+    // Warning colour in final 10 seconds (while counting down, not finished)
+    var underTen = remaining <= 10000 && remaining > 0;
+    display.classList.toggle("warning", underTen && running);
+  }
+
+  function beep() {
+    try {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      var ctx = new Ctx();
+      var osc = ctx.createOscillator();
+      var gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = "sine";
+      osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.001, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.9);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.9);
+      osc.onended = function () { ctx.close(); };
+    } catch (e) { /* audio not available — ignore */ }
+  }
+
+  function finish() {
+    stopTicking();
+    running = false;
+    remaining = 0;
+    startPause.textContent = "Start";
+    startPause.disabled = true;
+    document.body.classList.add("finished");
+    display.classList.remove("warning");
+    display.classList.add("finished");
+    display.textContent = "00:00";
+    beep();
+  }
+
+  function tick() {
+    remaining = endTime - Date.now();
+    if (remaining <= 0) {
+      finish();
+      return;
+    }
+    render();
+  }
+
+  function startTicking() {
+    stopTicking();
+    tickId = setInterval(tick, 200);
+  }
+
+  function stopTicking() {
+    if (tickId !== null) {
+      clearInterval(tickId);
+      tickId = null;
+    }
+  }
+
+  function start() {
+    if (remaining <= 0) return;
+    running = true;
+    endTime = Date.now() + remaining;
+    startPause.textContent = "Pause";
+    startTicking();
+    render();
+  }
+
+  function pause() {
+    running = false;
+    remaining = endTime - Date.now();
+    if (remaining < 0) remaining = 0;
+    stopTicking();
+    startPause.textContent = "Start";
+    render();
+  }
+
+  function toggle() {
+    if (running) {
+      pause();
+    } else {
+      start();
+    }
+  }
+
+  function reset() {
+    stopTicking();
+    running = false;
+    remaining = totalMs;
+    startPause.textContent = "Start";
+    startPause.disabled = false;
+    document.body.classList.remove("finished");
+    display.classList.remove("finished", "warning");
+    render();
+  }
+
+  function applyDuration(mins, secs) {
+    var m = clampInt(mins, 0, 180, 0);
+    var s = clampInt(secs, 0, 59, 0);
+    totalMs = (m * 60 + s) * 1000;
+    minInput.value = m;
+    secInput.value = s;
+    reset();
+  }
+
+  // --- Events ---
+  startPause.addEventListener("click", toggle);
+  resetBtn.addEventListener("click", reset);
+
+  setBtn.addEventListener("click", function () {
+    applyDuration(minInput.value, secInput.value);
+  });
+
+  presets.addEventListener("click", function (e) {
+    var btn = e.target.closest("button");
+    if (!btn) return;
+    applyDuration(btn.getAttribute("data-minutes"), 0);
+  });
+
+  // Keyboard shortcuts (ignore while typing in an input)
+  document.addEventListener("keydown", function (e) {
+    var tag = (e.target.tagName || "").toLowerCase();
+    if (tag === "input") return;
+    if (e.code === "Space" || e.key === " ") {
+      e.preventDefault();
+      if (!startPause.disabled) toggle();
+    } else if (e.key === "r" || e.key === "R") {
+      reset();
+    }
+  });
+
+  // Init
+  applyDuration(minInput.value, secInput.value);
+})();
+</script>
+</body>
+</html>
